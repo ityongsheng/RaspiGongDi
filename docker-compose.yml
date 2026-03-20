@@ -1,0 +1,60 @@
+version: "3.9"
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: gongdi_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: gongdi_secure
+      MYSQL_USER: gongdi
+      MYSQL_PASSWORD: gongdi123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: gongdi_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: ./backend
+    container_name: gongdi_backend
+    restart: always
+    depends_on:
+      - mysql
+      - redis
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DB: gongdi_secure
+      MYSQL_USER: gongdi
+      MYSQL_PASSWORD: gongdi123
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MODEL_PATH: /app/weights/best.pt
+      DEFAULT_CONFIDENCE: 0.35
+    volumes:
+      - ./backend/weights:/app/weights
+      - ./backend/app/static/captures:/app/app/static/captures
+    ports:
+      - "5000:5000"
+    command: /bin/sh -c "python seed.py && gunicorn -w 2 -b 0.0.0.0:5000 run:app"
+
+  frontend:
+    build: ./frontend
+    container_name: gongdi_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  mysql_data:
